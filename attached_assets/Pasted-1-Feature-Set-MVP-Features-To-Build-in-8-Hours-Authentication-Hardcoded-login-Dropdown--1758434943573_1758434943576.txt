@@ -1,0 +1,170 @@
+1. Feature Set
+ 
+MVP Features (To Build in 8 Hours)
+•
+Authentication: Hardcoded login (Dropdown: "Log in as Student" / "Log in as Faculty").
+•
+Student Dashboard:
+•
+View profile (Name, Points, Attendance %).
+•
+Form to submit a new Skill/Achievement (Title, Description, Proof URL).
+•
+Faculty Dashboard:
+•
+View & manage a list of pending skill submissions (Approve/Reject).
+•
+Award points upon approval.
+•
+"Upload Attendance" feature that simulates AI by returning a fixed list of roll numbers.
+•
+Leaderboard: A single, public page ranking students by total points.
+ 
+Future / "Nice-to-Have" Features
+•
+Secure Email & Password-based Authentication.
+•
+Student Skill Portfolio Page (a public view of all their verified skills).
+•
+Badges or Tiers (e.g., "Novice", "Expert") based on point thresholds.
+•
+Real AI Integration (e.g., using Google Vision API) for attendance sheet parsing.
+•
+Notifications (e.g., email to student upon approval/rejection, email to faculty upon new submission).
+•
+Data Visualization (Charts for attendance trends, skill distribution).
+•
+Event Announcements & Registration from faculty.
+•
+Faculty can create "challenges" or "quests" for students to complete for bonus points.
+ 
+---
+ 
+2. Database Schema
+ 
+This schema supports both the MVP and future features.
+ 
+```sql
+-- Table 1: Stores all users of the app
+CREATE TABLE users (
+id INTEGER PRIMARY KEY AUTOINCREMENT, -- Or SERIAL for PostgreSQL
+email VARCHAR(255) UNIQUE NOT NULL, -- For future auth
+password_hash VARCHAR(255), -- For future auth
+name VARCHAR(255) NOT NULL,
+role VARCHAR(50) NOT NULL CHECK (role IN ('student', 'faculty')),
+roll_number INTEGER, -- Optional, for students
+points INTEGER DEFAULT 0,
+created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+ 
+-- Table 2: Stores all skill/achievement submissions
+CREATE TABLE achievements (
+id INTEGER PRIMARY KEY AUTOINCREMENT,
+student_id INTEGER NOT NULL,
+title VARCHAR(255) NOT NULL,
+description TEXT,
+proof_url VARCHAR(255), -- Link to certificate, project, etc.
+status VARCHAR(50) DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+points_awarded INTEGER DEFAULT 0, -- Populated only after faculty approval
+reviewed_by INTEGER, -- faculty user id
+reviewed_at TIMESTAMP,
+created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+FOREIGN KEY (student_id) REFERENCES users (id),
+FOREIGN KEY (reviewed_by) REFERENCES users (id)
+);
+ 
+-- Table 3: Stores attendance records
+CREATE TABLE attendance (
+id INTEGER PRIMARY KEY AUTOINCREMENT,
+date DATE NOT NULL,
+student_id INTEGER NOT NULL,
+class_name VARCHAR(255),
+present BOOLEAN NOT NULL, -- True for present, False for absent
+FOREIGN KEY (student_id) REFERENCES users (id)
+);
+ 
+-- For future features: Badges and Events tables could be added here.
+```
+ 
+---
+ 
+3. Workflow / User Journey
+ 
+For the Student (Alex):
+ 
+1. Login & Overview:
+•
+Alex navigates to the SkillVerse app.
+•
+He selects "Log in as Student" from the hardcoded menu.
+•
+He is taken to his dashboard, which shows:
+•
+His name, current point total (e.g., 225 pts), and rank (e.g., #12).
+•
+His current attendance percentage (e.g., 92%).
+•
+A list of his previously submitted skills (e.g., "Python Certification - Approved").
+ 
+2. Submitting a Skill:
+•
+Alex wins a robotics competition. He wants to get it verified.
+•
+He clicks "Add New Achievement".
+•
+He fills out the form:
+•
+Title: "Robotics Competition Winner"
+•
+Description: "Won 1st place in the National Tech Fair."
+•
+Proof URL: Links to the competition results page.
+•
+He clicks "Submit". The status is now "Pending".
+ 
+3. Gamification & Engagement:
+•
+Later, Alex gets a notification (or sees upon refresh) that his submission was approved and he was awarded 100 points.
+•
+He immediately checks the Leaderboard and sees his rank has jumped to #8. This motivates him to learn and achieve more.
+ 
+For the Faculty (Professor Smith):
+ 
+1. Login & Dashboard:
+•
+Professor Smith selects "Log in as Faculty".
+•
+He lands on his dashboard, which shows two main sections:
+•
+Pending Verifications: A list of skills students have submitted.
+•
+Upload Attendance: A button to upload a class photo.
+ 
+2. Verifying a Skill:
+•
+In the "Pending Verifications" list, he sees "Alex - Robotics Competition Winner".
+•
+He clicks the "Proof URL" to open the results page and verifies Alex's claim is valid.
+•
+He clicks "Approve", and a prompt asks him to award points. He enters `100`.
+•
+The system automatically updates Alex's point total and the leaderboard.
+ 
+3. Taking Attendance (The "AI" Magic):
+•
+After class, Professor Smith takes a photo of the signed attendance sheet.
+•
+On his dashboard, he clicks "Upload Attendance", selects the photo, and selects the class name (e.g., "CS-101").
+•
+MVP Simulation: The system *instantly* returns a list of roll numbers it "detected" (e.g., `[1, 5, 12, 18, 24]`). (This is hardcoded for the demo).
+•
+He reviews the list, clicks "Confirm", and the system creates a `present = TRUE` record for each of those students on that date. Their attendance percentages are recalculated.
+ 
+The Closed Loop:
+This workflow creates a powerful feedback loop:
+1. Student acquires a skill → submits it for recognition.
+2. Faculty verifies the real-world learning → rewards it with points.
+3. System updates the leaderboard → creates competition and motivation.
+4. Student is motivated to repeat the process, building a richer skills portfolio.
+
+i want this in streamlit with full working model
