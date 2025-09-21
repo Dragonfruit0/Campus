@@ -1,7 +1,8 @@
 import streamlit as st
-from database import get_pending_achievements, review_achievement, upload_attendance
+from database import get_pending_achievements, review_achievement, upload_attendance, get_user_by_role
 from datetime import date, datetime
 import random
+from ai_attendance import analyze_attendance_sheet, validate_roll_numbers, format_ai_analysis_results, get_processing_status_message
 
 def show_faculty_dashboard():
     """Display faculty dashboard with achievement reviews and attendance upload"""
@@ -121,22 +122,35 @@ def show_attendance_upload():
         st.markdown("#### 🤖 AI Processing Results")
         
         if uploaded_file is not None:
-            # Simulate AI processing
+            # Real AI processing with Gemini
             with st.spinner("🔍 AI is analyzing the attendance sheet..."):
-                import time
-                time.sleep(2)  # Simulate processing time
+                st.info(get_processing_status_message())
+                
+                # Analyze the image with Gemini AI
+                ai_result = analyze_attendance_sheet(uploaded_file)
             
-            # Generate simulated results (hardcoded for demo)
-            detected_rolls = simulate_ai_attendance_detection()
+            if ai_result:
+                # Get known student roll numbers for validation
+                students = get_user_by_role('student')
+                known_rolls = [student['roll_number'] for student in students if student['roll_number']]
+                
+                # Validate detected roll numbers
+                valid_rolls, invalid_rolls = validate_roll_numbers(ai_result.detected_roll_numbers, known_rolls)
+                
+                # Set detected_rolls to valid ones for backward compatibility
+                detected_rolls = valid_rolls
             
-            st.success("✅ AI Analysis Complete!")
-            st.markdown("**Detected Roll Numbers:**")
-            
-            # Display detected roll numbers as tags
-            roll_tags = " ".join([f"`{roll}`" for roll in detected_rolls])
-            st.markdown(roll_tags)
-            
-            st.info(f"📊 **{len(detected_rolls)} students detected as present**")
+                # Display AI analysis results
+                analysis_summary = format_ai_analysis_results(ai_result, valid_rolls, invalid_rolls)
+                st.markdown(analysis_summary)
+                
+                if invalid_rolls:
+                    st.warning(f"⚠️ Some detected roll numbers are not in the student database: {', '.join(map(str, invalid_rolls))}")
+                
+                st.info(f"📊 **{len(detected_rolls)} valid students detected as present**")
+            else:
+                st.error("❌ Failed to analyze attendance sheet. Please try uploading a clearer image.")
+                detected_rolls = []
             
             # Manual adjustment
             st.markdown("**Manual Adjustments:**")
@@ -180,7 +194,7 @@ def show_attendance_upload():
             3. **Verification**: Cross-references with student database
             4. **Results**: Provides detected present students for review
             
-            *Note: This is a demo simulation - in production, this would use real AI/ML models*
+*Note: This system uses Google's Gemini AI for real-time image analysis and text recognition*
             """)
 
 def simulate_ai_attendance_detection():

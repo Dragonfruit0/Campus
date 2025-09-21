@@ -2,7 +2,7 @@ modules = ["python-3.11", "python3"]
 
 [nix]
 channel = "stable-25_05"
-packages = ["cargo", "glibcLocales", "libiconv", "rustc"]
+packages = ["cargo", "glibcLocales", "libiconv", "libxcrypt", "rustc"]
 
 [deployment]
 deploymentTarget = "autoscale"
@@ -37,5 +37,8 @@ localPort = 5000
 externalPort = 80
 
 [[ports]]
-localPort = 42439
+localPort = 33705
 externalPort = 3000
+
+[agent]
+integrations = ["python_openai:1.0.0", "python_gemini:1.0.0"]

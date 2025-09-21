@@ -82,9 +82,10 @@ def init_database():
         
         # Insert sample users if they don't exist
         cur.execute("SELECT COUNT(*) FROM users")
-        user_count = cur.fetchone()[0]
+        user_count_result = cur.fetchone()
+        user_count = user_count_result[0] if user_count_result else 0
         
-        if user_count is not None and user_count == 0:
+        if user_count == 0:
             # Insert sample students
             students = [
                 ('alex@student.com', 'Alex Johnson', 'student', 1001),
@@ -440,8 +441,12 @@ def register_user(email, password, name, role, roll_number=None):
         
         # Check if email already exists
         cur.execute("SELECT id FROM users WHERE email = %s", (email,))
-        if cur.fetchone():
+        existing_user = cur.fetchone()
+        if existing_user:
             st.error("Email already registered")
+            if conn:
+                cur.close()
+                conn.close()
             return False
         
         # Hash password and create user
