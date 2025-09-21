@@ -503,3 +503,119 @@ def update_existing_users_passwords():
             conn.rollback()
             conn.close()
         return False
+
+def get_student_portfolio(student_id):
+    """Get complete student portfolio with achievements and stats"""
+    conn = get_db_connection()
+    if not conn:
+        return None
+    
+    try:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        
+        # Get student profile
+        cur.execute("""
+            SELECT id, name, email, roll_number, points, created_at
+            FROM users 
+            WHERE id = %s AND role = 'student'
+        """, (student_id,))
+        
+        student = cur.fetchone()
+        if not student:
+            cur.close()
+            conn.close()
+            return None
+        
+        # Get student achievements with approval details
+        cur.execute("""
+            SELECT a.*, u.name as reviewed_by_name
+            FROM achievements a
+            LEFT JOIN users u ON a.reviewed_by = u.id
+            WHERE a.student_id = %s AND a.status = 'approved'
+            ORDER BY a.reviewed_at DESC
+        """, (student_id,))
+        
+        achievements = cur.fetchall()
+        
+        # Get student rank
+        cur.execute("""
+            SELECT COUNT(*) + 1 as rank
+            FROM users 
+            WHERE role = 'student' AND points > %s
+        """, (student['points'],))
+        
+        rank_data = cur.fetchone()
+        
+        # Calculate achievement stats
+        cur.execute("""
+            SELECT 
+                COUNT(*) as total_achievements,
+                SUM(points_awarded) as total_points_from_achievements,
+                AVG(points_awarded) as avg_points_per_achievement
+            FROM achievements 
+            WHERE student_id = %s AND status = 'approved'
+        """, (student_id,))
+        
+        stats = cur.fetchone()
+        
+        # Calculate attendance percentage
+        cur.execute("""
+            SELECT 
+                COUNT(*) as total_classes,
+                SUM(CASE WHEN present THEN 1 ELSE 0 END) as attended_classes
+            FROM attendance 
+            WHERE student_id = %s
+        """, (student_id,))
+        
+        attendance_data = cur.fetchone()
+        
+        portfolio = {
+            'student': dict(student),
+            'achievements': [dict(a) for a in achievements],
+            'rank': rank_data['rank'] if rank_data else 1,
+            'stats': dict(stats) if stats else {
+                'total_achievements': 0,
+                'total_points_from_achievements': 0,
+                'avg_points_per_achievement': 0
+            },
+            'attendance_percentage': (
+                (attendance_data['attended_classes'] / attendance_data['total_classes'] * 100) 
+                if attendance_data and attendance_data['total_classes'] > 0 else 0
+            )
+        }
+        
+        cur.close()
+        conn.close()
+        return portfolio
+        
+    except Exception as e:
+        st.error(f"Error fetching student portfolio: {str(e)}")
+        if conn:
+            conn.close()
+        return None
+
+def get_all_students_for_portfolio():
+    """Get all students for portfolio browsing"""
+    conn = get_db_connection()
+    if not conn:
+        return []
+    
+    try:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("""
+            SELECT 
+                id, name, roll_number, points,
+                ROW_NUMBER() OVER (ORDER BY points DESC, name ASC) as rank
+            FROM users 
+            WHERE role = 'student'
+            ORDER BY points DESC, name ASC
+        """)
+        
+        students = cur.fetchall()
+        cur.close()
+        conn.close()
+        return students
+        
+    except Exception as e:
+        st.error(f"Error fetching students: {str(e)}")
+        return []

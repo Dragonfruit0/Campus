@@ -4,6 +4,7 @@ from auth import show_login, logout
 from student_dashboard import show_student_dashboard
 from faculty_dashboard import show_faculty_dashboard
 from leaderboard import show_leaderboard
+from student_portfolio import show_student_portfolios
 from database import init_database
 
 # Page configuration
@@ -46,12 +47,12 @@ def main():
         if st.session_state.user_role == 'student':
             page = st.selectbox(
                 "Navigate to:",
-                ["Dashboard", "Leaderboard"]
+                ["Dashboard", "Leaderboard", "Student Portfolios"]
             )
         else:  # faculty
             page = st.selectbox(
                 "Navigate to:",
-                ["Faculty Dashboard", "Leaderboard"]
+                ["Faculty Dashboard", "Leaderboard", "Student Portfolios"]
             )
         
         st.divider()
@@ -66,11 +67,15 @@ def main():
             show_student_dashboard()
         elif page == "Leaderboard":
             show_leaderboard()
+        elif page == "Student Portfolios":
+            show_student_portfolios()
     else:  # faculty
         if page == "Faculty Dashboard":
             show_faculty_dashboard()
         elif page == "Leaderboard":
             show_leaderboard()
+        elif page == "Student Portfolios":
+            show_student_portfolios()
 
 if __name__ == "__main__":
     main()
