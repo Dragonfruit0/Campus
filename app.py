@@ -40,7 +40,7 @@ def main():
     # Sidebar navigation
     with st.sidebar:
         st.write(f"👋 Welcome, {st.session_state.user_name}")
-        st.write(f"Role: {st.session_state.user_role.title()}")
+        st.write(f"Role: {st.session_state.user_role.title() if st.session_state.user_role else 'Unknown'}")
         
         # Navigation menu based on role
         if st.session_state.user_role == 'student':

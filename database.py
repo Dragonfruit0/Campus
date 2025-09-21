@@ -4,6 +4,7 @@ import os
 import pandas as pd
 from datetime import datetime, date
 import streamlit as st
+import bcrypt
 
 def get_db_connection():
     """Get database connection using environment variables"""
@@ -83,7 +84,7 @@ def init_database():
         cur.execute("SELECT COUNT(*) FROM users")
         user_count = cur.fetchone()[0]
         
-        if user_count == 0:
+        if user_count is not None and user_count == 0:
             # Insert sample students
             students = [
                 ('alex@student.com', 'Alex Johnson', 'student', 1001),
@@ -119,13 +120,21 @@ def init_database():
         conn.commit()
         cur.close()
         conn.close()
+        
+        # Update existing users with default passwords (demo mode only)
+        if os.getenv('DEMO_MODE', 'true').lower() == 'true':
+            update_existing_users_passwords()
+        
         return True
         
     except Exception as e:
         st.error(f"Database initialization failed: {str(e)}")
-        conn.rollback()
-        cur.close()
-        conn.close()
+        if conn:
+            conn.rollback()
+        if 'cur' in locals():
+            cur.close()
+        if conn:
+            conn.close()
         return False
 
 def get_user_by_role(role):
@@ -159,6 +168,8 @@ def get_user_profile(user_id):
         user = cur.fetchone()
         
         if not user:
+            cur.close()
+            conn.close()
             return None
         
         # Calculate attendance percentage
@@ -172,7 +183,7 @@ def get_user_profile(user_id):
         
         attendance_data = cur.fetchone()
         
-        if attendance_data['total_classes'] > 0:
+        if attendance_data and attendance_data['total_classes'] and attendance_data['total_classes'] > 0:
             attendance_percentage = (attendance_data['attended_classes'] / attendance_data['total_classes']) * 100
         else:
             attendance_percentage = 0
@@ -188,7 +199,7 @@ def get_user_profile(user_id):
         
         user_profile = dict(user)
         user_profile['attendance_percentage'] = round(attendance_percentage, 1)
-        user_profile['rank'] = rank_data['rank']
+        user_profile['rank'] = rank_data['rank'] if rank_data else 1
         
         cur.close()
         conn.close()
@@ -380,4 +391,110 @@ def upload_attendance(class_name, date, roll_numbers):
     except Exception as e:
         st.error(f"Error uploading attendance: {str(e)}")
         conn.rollback()
+        return False
+
+def hash_password(password):
+    """Hash a password for storing in database"""
+    salt = bcrypt.gensalt()
+    hashed = bcrypt.hashpw(password.encode('utf-8'), salt)
+    return hashed.decode('utf-8')
+
+def verify_password(password, hashed):
+    """Verify a password against its hash"""
+    return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
+
+def authenticate_user(email, password):
+    """Authenticate user with email and password"""
+    conn = get_db_connection()
+    if not conn:
+        return None
+    
+    try:
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("SELECT * FROM users WHERE email = %s", (email,))
+        user = cur.fetchone()
+        
+        if user and user['password_hash'] and verify_password(password, user['password_hash']):
+            cur.close()
+            conn.close()
+            return dict(user)
+        
+        cur.close()
+        conn.close()
+        return None
+        
+    except Exception as e:
+        st.error(f"Authentication failed: {str(e)}")
+        if conn:
+            conn.close()
+        return None
+
+def register_user(email, password, name, role, roll_number=None):
+    """Register a new user"""
+    conn = get_db_connection()
+    if not conn:
+        return False
+    
+    try:
+        cur = conn.cursor()
+        
+        # Check if email already exists
+        cur.execute("SELECT id FROM users WHERE email = %s", (email,))
+        if cur.fetchone():
+            st.error("Email already registered")
+            return False
+        
+        # Hash password and create user
+        password_hash = hash_password(password)
+        
+        if role == 'student' and roll_number:
+            cur.execute("""
+                INSERT INTO users (email, password_hash, name, role, roll_number, points)
+                VALUES (%s, %s, %s, %s, %s, 0)
+            """, (email, password_hash, name, role, roll_number))
+        else:
+            cur.execute("""
+                INSERT INTO users (email, password_hash, name, role, points)
+                VALUES (%s, %s, %s, %s, 0)
+            """, (email, password_hash, name, role))
+        
+        conn.commit()
+        cur.close()
+        conn.close()
+        return True
+        
+    except Exception as e:
+        st.error(f"Registration failed: {str(e)}")
+        if conn:
+            conn.rollback()
+            conn.close()
+        return False
+
+def update_existing_users_passwords():
+    """Update existing demo users with default passwords for testing"""
+    conn = get_db_connection()
+    if not conn:
+        return False
+    
+    try:
+        cur = conn.cursor()
+        
+        # Update all users without password_hash to have default password "password123"
+        default_password_hash = hash_password("password123")
+        cur.execute("""
+            UPDATE users 
+            SET password_hash = %s 
+            WHERE password_hash IS NULL OR password_hash = ''
+        """, (default_password_hash,))
+        
+        conn.commit()
+        cur.close()
+        conn.close()
+        return True
+        
+    except Exception as e:
+        st.error(f"Error updating passwords: {str(e)}")
+        if conn:
+            conn.rollback()
+            conn.close()
         return False
